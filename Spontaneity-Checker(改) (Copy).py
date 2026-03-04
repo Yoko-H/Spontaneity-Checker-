@@ -114,39 +114,54 @@ if equation:
                 st.subheader("2. 熱力学データの入力")
                 st.info("💡 データベースにある物質は、状態（気体・液体など）を選択すると自動入力されます。")
                 
-                unique_compounds = list(dict.fromkeys(list(reactants.keys()) + list(products.keys())))
-                h_vals = {}
-                s_vals = {}
+                # --- 修正後のデータ入力エリア ---
+unique_compounds = list(dict.fromkeys(list(reactants.keys()) + list(products.keys())))
+h_vals = {}
+s_vals = {}
 
-                # 表のヘッダー設定
-                cols = st.columns([1.5, 2, 1.5, 1.5])
-                cols[0].write("**物質**")
-                cols[1].write("**状態(DB)**")
-                cols[2].write("**ΔfH° (kJ/mol)**")
-                cols[3].write("**S° (J/K·mol)**")
+# 固定の選択肢
+FIXED_OPTIONS = ["Solid", "Liquid", "Gas"]
 
-                for comp in unique_compounds:
-                    c1, c2, c3, c4 = st.columns([1.5, 2, 1.5, 1.5])
-                    c1.markdown(f"**{comp}**")
-                    
-                    db_states = THERMO_DB.get(comp)
-                    init_h, init_s = 0.0, 0.0 # DBにない時の初期値
-                    
-                    if db_states:
-                        # DBにある場合：セレクトボックスを表示
-                        options = [s['label'] for s in db_states]
-                        selected_label = c2.selectbox(f"状態_{comp}", options, key=f"sel_{comp}", label_visibility="collapsed")
-                        
-                        # 選択された状態のデータを抽出
-                        target = next(s for s in db_states if s['label'] == selected_label)
-                        init_h, init_s = float(target['h']), float(target['s'])
-                    else:
-                        c2.caption("⚠️ DB未登録")
+for comp in unique_compounds:
+    c1, c2, c3, c4 = st.columns([1.5, 2, 1.5, 1.5])
+    c1.markdown(f"**{comp}**")
+    
+    # 状態の選択肢を常に3種類に固定
+    selected_label = c2.selectbox(
+        f"状態_{comp}", 
+        options=FIXED_OPTIONS, 
+        key=f"sel_{comp}", 
+        label_visibility="collapsed"
+    )
+    
+    # DBから選択された状態のデータを検索
+    db_states = THERMO_DB.get(comp, [])
+    # 指定された状態（Solidなど）がDB内にあるかチェック
+    target = next((s for s in db_states if s['label'] == selected_label), None)
+    
+    if target:
+        init_h, init_s = float(target['h']), float(target['s'])
+    else:
+        # DBにない場合は 0.0 を初期値にする
+        init_h, init_s = 0.0, 0.0
+        # DB未登録であることを視覚的に伝える（任意）
+        c2.caption(f"⚠️ {selected_label}データ未登録")
 
-                    # 数値入力欄：DBの値が初期値になるが、手で書き換えも可能
-                    h_vals[comp] = c3.number_input(f"h_{comp}", value=init_h, key=f"h_in_{comp}", label_visibility="collapsed", format="%.1f")
-                    s_vals[comp] = c4.number_input(f"s_{comp}", value=init_s, key=f"s_in_{comp}", label_visibility="collapsed", format="%.1f")
-
+    # 数値入力欄：keyにselected_labelを含めることで、状態変更時に値がリセットされるようにする
+    h_vals[comp] = c3.number_input(
+        f"h_{comp}", 
+        value=init_h, 
+        key=f"h_in_{comp}_{selected_label}", 
+        label_visibility="collapsed", 
+        format="%.1f"
+    )
+    s_vals[comp] = c4.number_input(
+        f"s_{comp}", 
+        value=init_s, 
+        key=f"s_in_{comp}_{selected_label}", 
+        label_visibility="collapsed", 
+        format="%.1f"
+    )
                 # ③ 温度と計算
                 st.divider()
                 st.subheader("3. 条件設定と実行")
