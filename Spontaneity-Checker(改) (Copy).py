@@ -101,14 +101,14 @@ if equation:
             products, r_el = parse_side(right)
 
             if l_el != r_el:
-                st.error("❌ 元素数が一致しません。")
+                st.error("元素数が一致しません。")
                 c1, c2 = st.columns(2)
                 c1.write("**左辺の原子数:**")
                 c1.json(dict(l_el))
                 c2.write("**右辺の原子数:**")
                 c2.json(dict(r_el))
             else:
-                st.success("✅ 反応式のバランスが確認されました。")
+                st.success("反応式のバランスが確認されました。")
 
                 # ② データ入力エリア
                 st.subheader("2. 熱力学データの入力")
@@ -130,13 +130,28 @@ if equation:
                     c1, c2, c3, c4 = st.columns([1.5, 2, 1.5, 1.5])
                     c1.markdown(f"**{comp}**")
                     
-                    # 状態選択（常に3種）
+                    # 1. DBにある状態のリストを取得
+                    db_states = THERMO_DB.get(comp, [])
+                    db_labels = [s['label'] for s in db_states] # 例: ["Gas", "Liquid"]
+                    
+                    # 2. FIXED_OPTIONSの中で、最初にDBに見つかる状態を初期値にする
+                    # DBに何もなければ "Solid" をデフォルトにする
+                    default_idx = 0
+                    for i, opt in enumerate(FIXED_OPTIONS):
+                        if opt in db_labels:
+                            default_idx = i
+                            break
+
+                    # 状態選択（初期値を index=default_idx で指定）
                     selected_label = c2.selectbox(
-                        f"状態_{comp}", options=FIXED_OPTIONS, key=f"sel_{comp}", label_visibility="collapsed"
+                        f"状態_{comp}", 
+                        options=FIXED_OPTIONS, 
+                        index=default_idx, 
+                        key=f"sel_{comp}", 
+                        label_visibility="collapsed"
                     )
                     
-                    # DB照合
-                    db_states = THERMO_DB.get(comp, [])
+                    # 3. 選択されたラベルに基づいてデータを抽出
                     target = next((s for s in db_states if s['label'] == selected_label), None)
                     
                     if target:
@@ -145,7 +160,7 @@ if equation:
                         init_h, init_s = 0.0, 0.0
                         c2.caption(f"⚠️ {selected_label}未登録")
 
-                    # 数値入力欄（keyに状態を含めることで切替時にリセット）
+                    # 数値入力欄
                     h_vals[comp] = c3.number_input(
                         f"h_{comp}", value=init_h, key=f"h_in_{comp}_{selected_label}", 
                         label_visibility="collapsed", format="%.1f"
