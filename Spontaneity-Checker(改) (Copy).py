@@ -90,12 +90,12 @@ with st.expander("⚠️ はじめにお読みください（免責事項・使�
 # ① 反応式の入力
 st.subheader("1. 化学反応式の入力")
 equation = st.text_input("反応式を入力", placeholder="例: 2NH4NO3 + C = CO2 + 2N2 + 4H2O", label_visibility="collapsed")
-
 if equation:
     if '=' not in equation:
         st.error("エラー: 反応式には必ず '=' を含めてください。")
     else:
         try:
+            # 1. 反応式の解析
             left, right = equation.split('=')
             reactants, l_el = parse_side(left)
             products, r_el = parse_side(right)
@@ -112,56 +112,49 @@ if equation:
 
                 # ② データ入力エリア
                 st.subheader("2. 熱力学データの入力")
-                st.info("💡 データベースにある物質は、状態（気体・液体など）を選択すると自動入力されます。")
+                st.info("💡 データベースにある物質は、状態を選択すると自動入力されます。")
                 
-                # --- 修正後のデータ入力エリア ---
-unique_compounds = list(dict.fromkeys(list(reactants.keys()) + list(products.keys())))
-h_vals = {}
-s_vals = {}
+                unique_compounds = list(dict.fromkeys(list(reactants.keys()) + list(products.keys())))
+                h_vals = {}
+                s_vals = {}
+                FIXED_OPTIONS = ["Solid", "Liquid", "Gas"] # 固定の選択肢
 
-# 固定の選択肢
-FIXED_OPTIONS = ["Solid", "Liquid", "Gas"]
+                # 表のヘッダー
+                cols = st.columns([1.5, 2, 1.5, 1.5])
+                cols[0].write("**物質**")
+                cols[1].write("**状態(DB)**")
+                cols[2].write("**ΔfH° (kJ/mol)**")
+                cols[3].write("**S° (J/K·mol)**")
 
-for comp in unique_compounds:
-    c1, c2, c3, c4 = st.columns([1.5, 2, 1.5, 1.5])
-    c1.markdown(f"**{comp}**")
-    
-    # 状態の選択肢を常に3種類に固定
-    selected_label = c2.selectbox(
-        f"状態_{comp}", 
-        options=FIXED_OPTIONS, 
-        key=f"sel_{comp}", 
-        label_visibility="collapsed"
-    )
-    
-    # DBから選択された状態のデータを検索
-    db_states = THERMO_DB.get(comp, [])
-    # 指定された状態（Solidなど）がDB内にあるかチェック
-    target = next((s for s in db_states if s['label'] == selected_label), None)
-    
-    if target:
-        init_h, init_s = float(target['h']), float(target['s'])
-    else:
-        # DBにない場合は 0.0 を初期値にする
-        init_h, init_s = 0.0, 0.0
-        # DB未登録であることを視覚的に伝える（任意）
-        c2.caption(f"⚠️ {selected_label}データ未登録")
+                for comp in unique_compounds:
+                    c1, c2, c3, c4 = st.columns([1.5, 2, 1.5, 1.5])
+                    c1.markdown(f"**{comp}**")
+                    
+                    # 状態選択（常に3種）
+                    selected_label = c2.selectbox(
+                        f"状態_{comp}", options=FIXED_OPTIONS, key=f"sel_{comp}", label_visibility="collapsed"
+                    )
+                    
+                    # DB照合
+                    db_states = THERMO_DB.get(comp, [])
+                    target = next((s for s in db_states if s['label'] == selected_label), None)
+                    
+                    if target:
+                        init_h, init_s = float(target['h']), float(target['s'])
+                    else:
+                        init_h, init_s = 0.0, 0.0
+                        c2.caption(f"⚠️ {selected_label}未登録")
 
-    # 数値入力欄：keyにselected_labelを含めることで、状態変更時に値がリセットされるようにする
-    h_vals[comp] = c3.number_input(
-        f"h_{comp}", 
-        value=init_h, 
-        key=f"h_in_{comp}_{selected_label}", 
-        label_visibility="collapsed", 
-        format="%.1f"
-    )
-    s_vals[comp] = c4.number_input(
-        f"s_{comp}", 
-        value=init_s, 
-        key=f"s_in_{comp}_{selected_label}", 
-        label_visibility="collapsed", 
-        format="%.1f"
-    )
+                    # 数値入力欄（keyに状態を含めることで切替時にリセット）
+                    h_vals[comp] = c3.number_input(
+                        f"h_{comp}", value=init_h, key=f"h_in_{comp}_{selected_label}", 
+                        label_visibility="collapsed", format="%.1f"
+                    )
+                    s_vals[comp] = c4.number_input(
+                        f"s_{comp}", value=init_s, key=f"s_in_{comp}_{selected_label}", 
+                        label_visibility="collapsed", format="%.1f"
+                    )
+
                 # ③ 温度と計算
                 st.divider()
                 st.subheader("3. 条件設定と実行")
@@ -175,17 +168,17 @@ for comp in unique_compounds:
 
                     st.subheader("📊 計算結果")
                     c_res1, c_res2, c_res3 = st.columns(3)
-                    c_res1.metric("反応エンタルピー $\Delta H$", f"{delta_h:.2f} kJ/mol")
-                    c_res2.metric("反応エントロピー $\Delta S$", f"{delta_s*1000:.2f} J/K·mol")
-                    c_res3.metric("ギブス自由エネルギー $\Delta G$", f"{delta_g:.2f} kJ/mol")
+                    c_res1.metric("反応エンタルピー ΔH", f"{delta_h:.2f} kJ/mol")
+                    c_res2.metric("反応エントロピー ΔS", f"{delta_s*1000:.2f} J/K·mol")
+                    c_res3.metric("ギブス自由エネルギー ΔG", f"{delta_g:.2f} kJ/mol")
 
-                    # 自発性の判定表示
                     if delta_g < -0.01:
-                        st.success(f"### 判定: 自発的に進行します\n温度 {temp_k:.2f} K において、$\Delta G < 0$ です。")
+                        st.success(f"### 判定: 自発的に進行します\n温度 {temp_k:.2f} K において、ΔG < 0 です。")
                     elif delta_g > 0.01:
-                        st.error(f"### 判定: 非自発的です\n温度 {temp_k:.2f} K において、$\Delta G > 0$ です。逆反応が自発的です。")
+                        st.error(f"### 判定: 非自発的です\n温度 {temp_k:.2f} K において、ΔG > 0 です。")
                     else:
                         st.warning(f"### 判定: 平衡状態にあります")
 
         except Exception as e:
-            st.error("解析中にエラーが発生しました。入力した化学式が正しいか確認してください。")
+            # ここが重要！tryに対するエラー処理の閉じタグのような役割です。
+            st.error(f"解析中にエラーが発生しました。入力した化学式が正しいか確認してください。 (詳細: {e})")
